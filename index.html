@@ -49,6 +49,8 @@ textarea{-webkit-user-select:text;user-select:text}
 .atom:hover .orbit ellipse{stroke:var(--ink)}
 .atom textarea{position:relative;width:78%;border:0;padding:0;background:none;text-align:center;resize:none;overflow:hidden;font-size:16px;line-height:1.15;font-weight:500;outline:0;pointer-events:none;overflow-wrap:anywhere}
 .atom.core textarea{width:68%;font-size:20px}
+.aide{display:none;position:absolute;left:0;right:0;top:calc(50% + 15px);text-align:center;font-size:13px;line-height:1.2;color:#555552;pointer-events:none}
+textarea:placeholder-shown+.aide{display:block}
 .atom textarea::placeholder{color:inherit;opacity:.85}
 .atom:focus-within .orbit ellipse{stroke:var(--ink);stroke-width:2.5}
 .atom:focus-within textarea{pointer-events:auto;cursor:text}
@@ -187,6 +189,7 @@ function make(id){
   text.onkeydown=k=>{if(k.key==='Enter'||k.key==='Escape'){k.preventDefault();text.blur()}};
   box.append(text);
   if(core){
+    const h=document.createElement('span');h.className='aide';h.append('(motif : besoin,',document.createElement('br'),'problème, malaise)');text.after(h);
     const b=document.createElement('button');b.className='plus';b.type='button';b.title='Ajouter une occurrence';b.setAttribute('aria-label',b.title);
     b.innerHTML='<svg width="22" height="22" viewBox="0 0 22 22"><path d="M11 3v16M3 11h16"/></svg>';b.onclick=()=>add(id);box.append(b);
   }
