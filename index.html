@@ -75,7 +75,7 @@ textarea:placeholder-shown+.aide{display:block}
 #note .ex{margin-top:6px;padding-left:8px;font-size:16px;line-height:23px}
 #note .res{margin:12px 0 0 8px;color:var(--dim);font-size:16px;line-height:21px}
 #note .res svg{display:block;max-width:100%;height:auto}
-#note .res+.rel{margin-top:54px}
+#note .out+.rel{margin-top:54px}
 </style>
 <section id="note" tabindex="-1" aria-label="Note" hidden>
   <div id="bar">
@@ -154,7 +154,7 @@ async function flush(){
   else if(dirty.size)flush();else say('');
 }
 
-const blank=()=>({t:'',a:'',x:0,y:0,o:0,v:2,k:'s',m:'',p:'',h:0,r:null,u:'',c:0,e:''});
+const blank=()=>({t:'',a:'',x:0,y:0,o:0,v:2,k:'s',m:'',p:'',h:0,r:null,u:'',c:0,e:'',z:''});
 const fresh=()=>'o'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const top=()=>[...items].find(([id,i])=>!i.m&&id!=='sujet')?.[0]||'sujet';
 
@@ -213,30 +213,29 @@ function field(id,key,cls,label,max){
   t.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();t.blur()}};
   return t;
 }
-/* Résultat : le dessin donné par la mise en œuvre, si c'est du Mermaid. L'outil de dessin n'est chargé qu'au besoin */
+/* Résultat : le dessin si la mise en œuvre est un diagramme Mermaid, sinon un texte. L'outil de dessin n'est chargé qu'au besoin */
+const DIAGRAM=/^\s*(---\s*\n[\s\S]*?\n---\s*)?(%%.*\s*)*(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|erDiagram|gantt|mindmap|gitGraph|quadrantChart|requirementDiagram|(pie|journey|timeline)(?=[ \t]*(\n|showData|title)))(-v2)?(?![\wÀ-ÿ])/;
 let tool=null,count=0;
 const drawer=()=>tool??=new Promise((ok,no)=>{const s=document.createElement('script');s.src='mermaid.min.js';s.onload=()=>{
   window.mermaid.initialize({startOnLoad:false,suppressErrorRendering:true,securityLevel:'strict',theme:'base',fontFamily:getComputedStyle(document.body).fontFamily,flowchart:{nodeSpacing:30,rankSpacing:36},
     themeVariables:{darkMode:true,background:'#000000',primaryColor:'#1c1c1e',primaryTextColor:'#ffffff',primaryBorderColor:'#8e8e93',secondaryColor:'#1c1c1e',tertiaryColor:'#0d0d0e',tertiaryBorderColor:'#48484a',tertiaryTextColor:'#ffffff',lineColor:'#8e8e93',textColor:'#ffffff',titleColor:'#ffffff',edgeLabelBackground:'#000000',clusterBkg:'#0d0d0e',clusterBorder:'#48484a',fontSize:'15px'}});
   ok(window.mermaid)};s.onerror=()=>{tool=null;s.remove();no()};document.head.append(s)});
 function result(k){
-  const lab=el('div','lab','Résultat complet'),box=el('div','res');lab.hidden=box.hidden=true;box.dataset.of=k;setTimeout(()=>sketch(k));return [lab,box];
+  const box=el('div','res');box.hidden=true;box.dataset.of=k;setTimeout(()=>sketch(k));
+  return [el('div','lab','Résultat complet'),box,field(k,'z','ex out','Écrire le résultat',4000)];
 }
 async function sketch(k){
   const box=[...document.querySelectorAll('.res')].find(b=>b.dataset.of===k);if(!box)return;
-  const code=items.get(k)?.e||'',mine=box.turn=++count,lab=box.previousElementSibling,see=v=>lab.hidden=box.hidden=!v;
-  if(!code.trim())return see(false);
-  if(!window.mermaid){box.textContent='Dessin en cours…';see(true)}
+  const code=items.get(k)?.e||'',mine=box.turn=++count,out=box.nextElementSibling,drawn=DIAGRAM.test(code);
+  box.hidden=!drawn;out.hidden=drawn&&!out.value.trim()&&document.activeElement!==out;if(!out.hidden)grow(out);
+  if(!drawn)return box.replaceChildren();
+  if(!window.mermaid)box.textContent='Dessin en cours…';
   try{
-    const m=await drawer();
-    if(!await m.parse(code,{suppressErrors:true})){
-      if(box.turn!==mine)return;
-      /* Un texte qui n'est pas un diagramme n'a pas de dessin ; un diagramme mal écrit garde sa place */
-      const like=/^\s*(---[\s\S]*?---\s*)?(flowchart|graph)\b/.test(code);box.textContent=like?'Ce texte ne donne pas encore de dessin.':'';return see(like);
-    }
+    const m=await drawer(),good=await m.parse(code,{suppressErrors:true});if(box.turn!==mine)return;
+    if(!good)return box.textContent='Ce texte ne donne pas encore de dessin.';
     const {svg}=await m.render('dessin'+mine,code);if(box.turn!==mine)return;
-    box.innerHTML=svg;const s=box.querySelector('svg');s.setAttribute('role','img');s.setAttribute('aria-label','Résultat dessiné');see(true);
-  }catch(e){if(box.turn===mine){box.textContent='Dessin indisponible sans connexion.';see(true)}}
+    box.innerHTML=svg;const s=box.querySelector('svg');s.setAttribute('role','img');s.setAttribute('aria-label','Résultat dessiné');
+  }catch(e){if(box.turn===mine)box.textContent='Dessin indisponible sans connexion.'}
 }
 function page(){
   const {s,p,o}=note,main=s===p,h=el('span','aide','(motif : besoin, problème, malaise)');
@@ -259,7 +258,7 @@ function close(back=true){
   if(!note)return;const {s,o,made}=note;note=null;
   document.activeElement?.blur?.();$('note').hidden=true;
   /* Ce qui vient d'être créé et reste vide disparaît, comme une note vide */
-  for(const id of [...made].reverse()){const i=items.get(id);if(i&&!i.t.trim()&&!i.a.trim()&&!i.e.trim()&&!inside(id).length&&items.size>1&&![...items.values()].some(j=>j.u===id||j.p===id)){items.delete(id);touch(id)}}
+  for(const id of [...made].reverse()){const i=items.get(id);if(i&&!i.t.trim()&&!i.a.trim()&&!i.e.trim()&&!i.z.trim()&&!inside(id).length&&items.size>1&&![...items.values()].some(j=>j.u===id||j.p===id)){items.delete(id);touch(id)}}
   draw();if([...made].some(k=>items.has(k)))show(o||s);
   if(back&&history.state?.note)try{history.back()}catch(e){}
 }
@@ -391,7 +390,7 @@ function sort(b,id){
 /* Démarrage */
 /* v:2 = carte agrandie ; les anciennes positions sont converties à la lecture */
 const norm=(v,id)=>{const k=v.v===2?[1,1]:[1.12,1.45];return {t:String(v.t??''),a:String(v.a??''),x:Math.round((+v.x||0)*k[0]),y:Math.round((+v.y||0)*k[1]),o:+v.o||0,v:2,k:v.k==='s'?'s':'',m:String(v.m??(id==='sujet'?'':'sujet')),p:v.m===undefined&&id==='sujet'?'':String(v.p??'sujet'),
-  h:v.h===undefined?+!!(v.m&&(id==='sujet'||(v.k==='s'&&v.x===0&&v.y===440))):+!!v.h,r:Number.isFinite(v.r)?v.r:null,u:String(v.u??''),c:v.c?1:0,e:String(v.e??'')}};
+  h:v.h===undefined?+!!(v.m&&(id==='sujet'||(v.k==='s'&&v.x===0&&v.y===440))):+!!v.h,r:Number.isFinite(v.r)?v.r:null,u:String(v.u??''),c:v.c?1:0,e:String(v.e??''),z:String(v.z??'')}};
 function merge(docs){
   for(const d of docs){
     const v=d.data();if(!v)continue;
