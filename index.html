@@ -492,19 +492,21 @@ async function connect(){
       if(link){
         const flat=v=>v===undefined?'':JSON.stringify(v,v&&Object.keys(v).sort()),same=(a,b)=>flat(a)===flat(b);
         const api='https://api.github.com/repos/'+link.repo.split('/').map(encodeURIComponent).join('/')+'/contents/carte.json';
-        const call=(m,b)=>fetch(api,{method:m,cache:'no-store',headers:{Authorization:'Bearer '+link.key,Accept:'application/vnd.github+json'},body:b&&JSON.stringify(b)});
+        /* Une demande sans réponse est abandonnée : un téléphone peut la geler quand on change d'application */
+        const call=(m,b,keepalive=false)=>{const c=new AbortController();setTimeout(()=>c.abort(),12000);return fetch(api,{method:m,cache:'no-store',keepalive,signal:keepalive?undefined:c.signal,headers:{Authorization:'Bearer '+link.key,Accept:'application/vnd.github+json'},body:b&&JSON.stringify(b)})};
         const text=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0))),b64=t=>{let o='';for(const c of new TextEncoder().encode(t))o+=String.fromCharCode(c);return btoa(o)};
         const stop=t=>Object.assign(new Error(t),{stop:t});
-        let busy=false,again=0,fails=0,dead=false;
+        let busy=0,again=0,fails=0,dead=false,more=false,seen0=null;
         const plan=ms=>{clearTimeout(again);again=setTimeout(sync,ms)};
         async function sync(){
-          if(busy||dead)return;busy=true;let wait=20000;
+          if(dead||(busy&&Date.now()-busy<30000))return;const mine=busy=Date.now();more=false;let wait=20000;
           try{
             await flush();
             const g=await call('GET');let far={},sha;
             if(g.ok){const j=await g.json();sha=j.sha;try{far=JSON.parse(text(j.content)||'{}')}catch(e){throw stop('carte.json est illisible')}}
             else if(g.status===401)throw stop('la clé GitHub est refusée ou expirée');
             else if(g.status!==404)throw new Error(g.status);
+            seen0={sha,far};
             /* Fusion : ce qui a changé ici gagne, sinon on prend ce qui vient du dépôt */
             const base=JSON.parse(localStorage.getItem(BASE)||'{}'),here=read(),sum={};
             for(const id of new Set([...Object.keys(here),...Object.keys(far),...Object.keys(base)])){const v=same(here[id],base[id])?far[id]:here[id];if(v!==undefined)sum[id]=v}
@@ -514,6 +516,7 @@ async function connect(){
               if(w.status===409||w.status===422){wait=1500;throw new Error('conflit')}
               if([401,403,404].includes(w.status))throw stop('le dépôt est introuvable ou la clé n\'a pas le droit d\'y écrire');
               if(!w.ok)throw new Error(w.status);
+              const j=await w.json();seen0={sha:j.content?.sha,far:sum};
             }
             /* Pendant l'écriture, les nouveautés du dépôt attendent la fin */
             const typing=document.activeElement?.matches?.('textarea')||asked,now=read();let seenNew=false;
@@ -528,12 +531,19 @@ async function connect(){
             if(fails)say('');fails=0;
           }catch(e){
             if(e.stop){dead=true;say('Synchronisation arrêtée : '+e.stop+'.')}
-            else if(++fails===4)say('Synchronisation en attente. Ta carte reste gardée ici.');
+            else{fails++;wait=Math.max(1500,Math.min(20000,fails*2000));if(fails===4)say('Synchronisation en attente. Ta carte reste gardée ici.')}
           }
-          busy=false;if(!dead)plan(document.hidden?60000:wait);
+          if(busy!==mine)return;busy=0;if(!dead)plan(more?800:document.hidden?60000:wait);
         }
-        poke=()=>{if(!busy)plan(3000)};
-        addEventListener('visibilitychange',()=>plan(0));addEventListener('online',()=>plan(0));plan(0);
+        poke=()=>{more=true;if(!busy)plan(1000)};
+        /* En quittant la page, on envoie tout de suite ce qui ne l'est pas encore */
+        async function leave(){
+          await flush();if(dead||!seen0)return;
+          const base=JSON.parse(localStorage.getItem(BASE)||'{}'),here=read(),sum={...seen0.far};let diff=false;
+          for(const id of new Set([...Object.keys(here),...Object.keys(base)]))if(!same(here[id],base[id])&&!same(here[id],sum[id])){diff=true;if(here[id]===undefined)delete sum[id];else sum[id]=here[id]}
+          if(diff)call('PUT',{message:'Carte mise à jour depuis le site',content:b64(JSON.stringify(sum,null,1)),sha:seen0.sha},true).catch(()=>{});
+        }
+        addEventListener('visibilitychange',()=>{if(document.hidden)leave();else plan(0)});addEventListener('pageshow',()=>plan(0));addEventListener('online',()=>plan(0));plan(0);
       }
       if(sessionStorage.getItem('recu')){sessionStorage.removeItem('recu');undo=()=>{localStorage.setItem(KEY,localStorage.getItem(KEY+'-avant'));location.reload()};toast('Carte remplacée',20000)}
     }catch(e){off()}
