@@ -80,6 +80,8 @@ textarea:placeholder-shown+.aide{display:block}
 #levels li:is(:hover,.held,:focus-within)~li{transform:translateY(5px)}
 #levels li:is(:hover,.held)+li button,#levels li:has(+li:is(:hover,.held)) button{font-size:9px}
 #levels li:not(.edge) button{touch-action:none}
+#levels.long li button{touch-action:pan-y!important}
+@media(max-width:640px){#levels.long{max-height:27vh}#levels.long li:not(:hover){max-width:calc(142px - var(--d,0)*14px)}}
 #levels.sorting li:not(.held){pointer-events:none}
 #levels.sorting .held button{cursor:grabbing}
 #levels .held{transition:none!important}
@@ -336,8 +338,11 @@ function sort(b,id){
   b.onpointerdown=e=>{if(e.button)return;y0=e.clientY;x0=e.clientX;held=moved=bin=right=false;b.setPointerCapture(e.pointerId);clearTimeout(t);t=setTimeout(lift,280)};
   const lift=()=>{if(y0===null||held)return;held=true;fold();from=rows().indexOf(b.parentNode);b.parentNode.classList.add('held');ol.classList.add('sorting')};
   b.oncontextmenu=e=>e.preventDefault();
+  b.addEventListener('touchmove',e=>{if(held)e.preventDefault()},{passive:false});
   b.onpointermove=e=>{
     if(y0===null)return;const dx=e.clientX-x0,dy=e.clientY-y0,li=b.parentNode;
+    /* Longue liste au doigt : un geste vertical direct la fait défiler ; maintenir ou tirer à droite pour déplacer */
+    if(!held&&e.pointerType==='touch'&&ol.classList.contains('long')&&Math.abs(dy)>=Math.abs(dx)){if(Math.abs(dy)>5)clearTimeout(t);return}
     if(!moved){if(Math.hypot(dx,dy)<6)return;moved=true;lift()}
     bin=dx<-8&&-dx>Math.abs(dy);li.classList.toggle('bin',bin);right=dx>24;
     li.style.transform=`translateX(${Math.max(-40,Math.min(90,dx))}px)`;
@@ -364,7 +369,9 @@ function sort(b,id){
     if(d<0)a[j].before(li);if(d>0)a[j].after(li);drop();
   };
 }
+let shown=null;
 function crumbs(){
+  const ol=$('levels'),at=ol.scrollTop;
   const l=levels(),btn=(t,c,f)=>{const b=document.createElement('button');b.type='button';b.title=t;b.setAttribute('aria-label',t);b.className=c;b.onclick=f;return b};
   const row=(...b)=>{const li=document.createElement('li');li.append(...b);return li};
   const more=(t,f)=>{const b=btn(t,'more',f);b.textContent='+';const li=row(b);li.className='edge';return li};
@@ -377,6 +384,8 @@ function crumbs(){
     b.title=name(id)+' (glisser à droite pour déplacer, à gauche pour supprimer)';sort(b,id);
     return li;
   }),more('Nouveau niveau, tout en bas',below));
+  ol.classList.toggle('long',ol.scrollHeight>ol.clientHeight+2);ol.scrollTop=at;
+  if(shown!==cur){shown=cur;ol.querySelector('[aria-current]')?.scrollIntoView({block:'nearest'})}
 }
 function go(id){
   if(!items.has(id))return;
