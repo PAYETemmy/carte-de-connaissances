@@ -39,7 +39,7 @@ textarea{-webkit-user-select:text;user-select:text}
 .t:active,.e:active{opacity:.6}
 .edge{height:34px;display:flex;align-items:center;justify-content:flex-end;margin-right:-12px}
 .edge button{width:44px;height:44px;display:grid;place-items:center;color:var(--dim)}
-svg{display:block;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+button svg{display:block;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .bin .t,.bin.e,.bin.e *{color:var(--red)}
 /* La branche où l'on se trouve reste affichée en haut */
 #pin{position:sticky;top:0;z-index:2;height:0}
@@ -73,7 +73,9 @@ textarea:placeholder-shown+.aide{display:block}
 #note .occ{margin-top:6px;padding-left:8px;font-size:20px;line-height:28px}
 #note .lab{margin:36px 0 0 8px;font-size:16px;line-height:21px;color:var(--dim)}
 #note .ex{margin-top:6px;padding-left:8px;font-size:16px;line-height:23px}
-#note .ex+.rel{margin-top:54px}
+#note .res{margin:12px 0 0 8px;color:var(--dim);font-size:16px;line-height:21px}
+#note .res svg{display:block;max-width:100%;height:auto}
+#note .res+.rel{margin-top:54px}
 </style>
 <section id="note" tabindex="-1" aria-label="Note" hidden>
   <div id="bar">
@@ -207,14 +209,39 @@ function render(){
 function grow(t){t.style.height='auto';t.style.height=t.scrollHeight+'px'}
 function field(id,key,cls,label,max){
   const t=el('textarea',cls);t.rows=1;t.maxLength=max;t.placeholder=label;t.setAttribute('aria-label',label);t.id=key+'-'+id;t.value=items.get(id)[key];
-  t.oninput=()=>{const i=items.get(id);if(!i)return;i[key]=t.value;grow(t);touch(id)};
+  t.oninput=()=>{const i=items.get(id);if(!i)return;i[key]=t.value;grow(t);touch(id);if(key==='e'){clearTimeout(t.wait);t.wait=setTimeout(()=>sketch(id),500)}};
   t.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();t.blur()}};
   return t;
+}
+/* Résultat : le dessin donné par la mise en œuvre, si c'est du Mermaid. L'outil de dessin n'est chargé qu'au besoin */
+let tool=null,count=0;
+const drawer=()=>tool??=new Promise((ok,no)=>{const s=document.createElement('script');s.src='mermaid.min.js';s.onload=()=>{
+  window.mermaid.initialize({startOnLoad:false,suppressErrorRendering:true,securityLevel:'strict',theme:'base',fontFamily:getComputedStyle(document.body).fontFamily,flowchart:{nodeSpacing:30,rankSpacing:36},
+    themeVariables:{darkMode:true,background:'#000000',primaryColor:'#1c1c1e',primaryTextColor:'#ffffff',primaryBorderColor:'#8e8e93',secondaryColor:'#1c1c1e',tertiaryColor:'#0d0d0e',tertiaryBorderColor:'#48484a',tertiaryTextColor:'#ffffff',lineColor:'#8e8e93',textColor:'#ffffff',titleColor:'#ffffff',edgeLabelBackground:'#000000',clusterBkg:'#0d0d0e',clusterBorder:'#48484a',fontSize:'15px'}});
+  ok(window.mermaid)};s.onerror=()=>{tool=null;s.remove();no()};document.head.append(s)});
+function result(k){
+  const lab=el('div','lab','Résultat complet'),box=el('div','res');lab.hidden=box.hidden=true;box.dataset.of=k;setTimeout(()=>sketch(k));return [lab,box];
+}
+async function sketch(k){
+  const box=[...document.querySelectorAll('.res')].find(b=>b.dataset.of===k);if(!box)return;
+  const code=items.get(k)?.e||'',mine=box.turn=++count,lab=box.previousElementSibling,see=v=>lab.hidden=box.hidden=!v;
+  if(!code.trim())return see(false);
+  if(!window.mermaid){box.textContent='Dessin en cours…';see(true)}
+  try{
+    const m=await drawer();
+    if(!await m.parse(code,{suppressErrors:true})){
+      if(box.turn!==mine)return;
+      /* Un texte qui n'est pas un diagramme n'a pas de dessin ; un diagramme mal écrit garde sa place */
+      const like=/^\s*(---[\s\S]*?---\s*)?(flowchart|graph)\b/.test(code);box.textContent=like?'Ce texte ne donne pas encore de dessin.':'';return see(like);
+    }
+    const {svg}=await m.render('dessin'+mine,code);if(box.turn!==mine)return;
+    box.innerHTML=svg;const s=box.querySelector('svg');s.setAttribute('role','img');s.setAttribute('aria-label','Résultat dessiné');see(true);
+  }catch(e){if(box.turn===mine){box.textContent='Dessin indisponible sans connexion.';see(true)}}
 }
 function page(){
   const {s,p,o}=note,main=s===p,h=el('span','aide','(motif : besoin, problème, malaise)');
   const list=o?[o]:kids(s,p).filter(k=>items.get(k).k!=='s');
-  $('page').replaceChildren(field(s,'t','big','Sujet',120),h,el('hr'),...(main||o?[]:[field(s,'a','rel','Association',100)]),...list.flatMap(k=>[field(k,'a','rel','Association',100),field(k,'t','occ','Occurrence',2000),el('div','lab','Exemple complet'),field(k,'e','ex','Écrire un exemple',4000)]));
+  $('page').replaceChildren(field(s,'t','big','Sujet',120),h,el('hr'),...(main||o?[]:[field(s,'a','rel','Association',100)]),...list.flatMap(k=>[field(k,'a','rel','Association',100),field(k,'t','occ','Occurrence',2000),el('div','lab','Mise en œuvre complète'),field(k,'e','ex','Écrire la mise en œuvre',4000),...result(k)]));
   $('page').querySelectorAll('textarea').forEach(grow);
   const on=!!items.get(s).c;$('mark').hidden=!main;$('note').classList.toggle('done',on);$('mark').setAttribute('aria-pressed',on);
   $('mark').title=on?'Enlever le vert':'Marquer en vert';$('mark').setAttribute('aria-label',$('mark').title);
