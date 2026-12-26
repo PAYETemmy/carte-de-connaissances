@@ -48,6 +48,7 @@ textarea{-webkit-user-select:text;user-select:text}
 .core .orbit ellipse{stroke:var(--line)}
 .atom:hover .orbit ellipse{stroke:var(--ink)}
 .atom textarea{position:relative;width:78%;border:0;padding:0;background:none;text-align:center;resize:none;overflow:hidden;font-size:16px;line-height:1.15;font-weight:500;outline:0;pointer-events:none;overflow-wrap:anywhere}
+.atom:not(.core) textarea{width:74%;text-align:left}
 .atom.core textarea{width:68%;font-size:20px}
 .aide{display:none;position:absolute;left:0;right:0;top:calc(50% + 15px);text-align:center;font-size:13px;line-height:1.2;color:#555552;pointer-events:none}
 textarea:placeholder-shown+.aide{display:block}
@@ -140,7 +141,13 @@ const isS=id=>id===cur||items.get(id)?.k==='s';
 const up=id=>{const p=items.get(id).p;return p!==id&&items.has(p)&&inView(p)?p:cur};
 const kids=id=>seen().filter(k=>k!==cur&&up(k)===id);
 const name=id=>items.get(id).t.trim()||'Sans nom';
-const radius=(id,it)=>{const n=(it.t||'').length;return isS(id)?92+Math.min(34,Math.max(0,n-30)*.5):58+Math.min(26,Math.max(0,n-24)*.45)};
+const radius=(id,it)=>{
+  const t=it.t||'',n=t.length,core=isS(id),base=core?92+Math.min(34,Math.max(0,n-30)*.5):58+Math.min(38,Math.max(0,n-24)*.62);
+  if(!t.includes('\n'))return base;
+  /* Avec des retours à la ligne, le cercle suit le nombre de lignes */
+  const l=t.split('\n').reduce((a,x)=>a+Math.max(1,Math.ceil(x.length/14)),0);
+  return Math.max(base,Math.min(300,core?l*16+8:l*13.8+6));
+};
 const say=t=>$('state').textContent=t;
 
 /* Enregistrement : un document par atome */
@@ -186,7 +193,7 @@ function make(id){
   text.rows=1;text.maxLength=items.get(id).k==='s'||!items.get(id).p?120:90;text.placeholder=core?'Sujet':'Occurrence';text.setAttribute('aria-label',core?'Sujet':'Occurrence');text.id='t-'+id;
   text.oninput=()=>{const it=items.get(id);if(!it)return;it.t=text.value;place(id);touch(id);crumbs()};
   box.innerHTML=`<div class="ball"></div><svg class="orbit" viewBox="-100 -100 200 200" aria-hidden="true"><ellipse rx="99.5" ry="99.5"/></svg>`;
-  text.onkeydown=k=>{if(k.key==='Enter'||k.key==='Escape'){k.preventDefault();text.blur()}};
+  text.onkeydown=k=>{if(k.key==='Escape'){k.preventDefault();text.blur()}};
   box.append(text);
   if(core){
     const h=document.createElement('span');h.className='aide';h.append('(motif : besoin,',document.createElement('br'),'problème, malaise)');text.after(h);
@@ -199,7 +206,7 @@ function make(id){
     e.line=document.createElementNS(NS,'g');e.line.append(document.createElementNS(NS,'line'));bonds.append(e.line);
     e.note=document.createElement('textarea');e.note.className='note';e.note.rows=1;e.note.maxLength=100;e.note.placeholder='Association';e.note.setAttribute('aria-label',core?'Association entre les deux sujets':'Association avec le sujet');e.note.id='a-'+id;
     e.note.oninput=()=>{const it=items.get(id);if(!it)return;it.a=e.note.value;widen(e.note);touch(id)};
-    e.note.onkeydown=k=>{if(k.key==='Enter'||k.key==='Escape'){k.preventDefault();e.note.blur()}};
+    e.note.onkeydown=k=>{if(k.key==='Escape'){k.preventDefault();e.note.blur()}};
     world.append(e.note);
   }
   els.set(id,e);world.append(box);drag(id,box,text);place(id);
@@ -413,6 +420,8 @@ function center(){
 }
 $('center').onclick=center;
 let pan=null,vw=0;
+/* Toucher le fond termine l'écriture */
+view.addEventListener('pointerdown',p=>{const a=document.activeElement;if(a?.matches?.('textarea')&&!p.target.closest('.atom,.note'))a.blur()});
 view.addEventListener('pointerdown',p=>{if(p.pointerType!=='mouse'||p.button||p.target.closest('.atom,.note'))return;pan=[p.clientX,p.clientY,view.scrollLeft,view.scrollTop];view.classList.add('pan')});
 addEventListener('pointermove',p=>{if(pan)view.scrollTo(pan[2]-p.clientX+pan[0],pan[3]-p.clientY+pan[1])});
 addEventListener('pointerup',()=>{pan=null;view.classList.remove('pan')});
