@@ -80,8 +80,11 @@ textarea:placeholder-shown+.aide{display:block}
 #levels li:is(:hover,.held,:focus-within)~li{transform:translateY(5px)}
 #levels li:is(:hover,.held)+li button,#levels li:has(+li:is(:hover,.held)) button{font-size:9px}
 #levels li:not(.edge) button{touch-action:none}
+/* Longue liste : toute la colonne se fait défiler, les bords estompés montrent qu'il y a une suite */
+#levels.long{pointer-events:auto;touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;width:270px!important;padding:26px 0 30px 3px;-webkit-mask-image:linear-gradient(transparent,#000 26px calc(100% - 26px),transparent);mask-image:linear-gradient(transparent,#000 26px calc(100% - 26px),transparent)}
 #levels.long li button{touch-action:pan-y!important}
-@media(max-width:640px){#levels.long{max-height:27vh}#levels.long li:not(:hover){max-width:calc(142px - var(--d,0)*14px)}}
+#levels.long li{max-width:calc(100% - var(--d,0)*8px)}
+@media(max-width:640px){#levels.long{max-height:38vh;width:145px!important}#levels.long li{max-width:calc(100% - var(--d,0)*14px)}#levels.long.sorting{width:270px!important}}
 #levels.sorting li:not(.held){pointer-events:none}
 #levels.sorting .held button{cursor:grabbing}
 #levels .held{transition:none!important}
@@ -335,7 +338,7 @@ function sort(b,id){
   const rows=()=>[...ol.children].filter(l=>!l.classList.contains('edge')&&!l.hidden);
   const drop=()=>{const a=rows();move(id,a[a.indexOf(b.parentNode)-1]?.dataset.id)};
   const fold=()=>{const l=branch(id);for(const li of ol.children)if(li.dataset.id!==id&&l.includes(li.dataset.id))li.hidden=true};
-  b.onpointerdown=e=>{if(e.button)return;y0=e.clientY;x0=e.clientX;held=moved=bin=right=false;b.setPointerCapture(e.pointerId);clearTimeout(t);t=setTimeout(lift,280)};
+  b.onpointerdown=e=>{if(e.button)return;y0=e.clientY;x0=e.clientX;held=moved=bin=right=false;if(e.pointerType!=='touch')b.setPointerCapture(e.pointerId);clearTimeout(t);t=setTimeout(lift,280)};
   const lift=()=>{if(y0===null||held)return;held=true;fold();from=rows().indexOf(b.parentNode);b.parentNode.classList.add('held');ol.classList.add('sorting')};
   b.oncontextmenu=e=>e.preventDefault();
   b.addEventListener('touchmove',e=>{if(held)e.preventDefault()},{passive:false});
