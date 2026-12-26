@@ -11,7 +11,7 @@
 :root{color-scheme:dark;--bg:#000;--ink:#fff;--dim:#8e8e93;--faint:#6c6c71;--line:#2a2a2c;--green:#30d158;--red:#ff6961}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/20px -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overflow:hidden;-webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/20px -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overflow:hidden;font-variant-ligatures:no-contextual;-webkit-text-size-adjust:100%;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 button,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 button{cursor:pointer;border:0;background:none;padding:0;text-align:left}
 textarea{-webkit-user-select:text;user-select:text}
@@ -41,6 +41,13 @@ textarea{-webkit-user-select:text;user-select:text}
 .edge button{width:44px;height:44px;display:grid;place-items:center;color:var(--dim)}
 svg{display:block;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 .bin .t,.bin.e,.bin.e *{color:var(--red)}
+/* La branche où l'on se trouve reste affichée en haut */
+#pin{position:sticky;top:0;z-index:2;height:0}
+#pin button{position:absolute;top:0;left:-24px;right:-24px;padding:12px 24px 0 calc(24px + var(--d,0)*16px);background:var(--bg);font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere}
+#pin button::after{content:"";display:block;height:1px;margin-top:11px;background:var(--line)}
+#pin .on{color:var(--green)}
+#list{scroll-padding-top:52px}
+#list.sorting #pin{display:none}
 /* Pendant un déplacement, il ne reste que les titres */
 #list.sorting{padding-top:100vh;padding-bottom:100vh}
 #list.sorting .s{padding:0;height:40px;border-bottom:1px solid var(--line)}
@@ -150,6 +157,20 @@ const top=()=>[...items].find(([id,i])=>!i.m&&id!=='sujet')?.[0]||'sujet';
 /* Liste : sujet en gras, trait, puis relation et occurrence. Le retrait montre l'imbrication */
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const svg='<svg width="22" height="22" viewBox="0 0 22 22"><path d="M11 3v16M3 11h16"/></svg>';
+const pin=el('div'),pinned=el('button');pin.id='pin';pinned.type='button';pinned.hidden=true;pin.append(pinned);
+/* Une branche contient d'autres sujets. On épingle la dernière atteinte ; la suivante la pousse en arrivant */
+function stick(){
+  const y0=list.getBoundingClientRect().top;let id='',next=null;
+  for(const s of list.querySelectorAll('.s')){const y=s.getBoundingClientRect().top-y0;if(y<=(s.branch?12:44))id=s.pin;else{next=s;break}}
+  const s=id&&find(id);pinned.hidden=!s||s.getBoundingClientRect().top-y0>12;if(pinned.hidden)return;
+  const i=items.get(id);if(!i)return;
+  if(pinned.dataset.for!==id||pinned.textContent!==s.firstChild.textContent){pinned.dataset.for=id;pinned.textContent=s.firstChild.textContent}
+  pinned.classList.toggle('on',!!i.c);pinned.style.setProperty('--d',depth(id));
+  const h=pinned.offsetHeight,y=next?.branch?next.getBoundingClientRect().top-y0:h;
+  pinned.style.transform=y<h?`translateY(${y-h}px)`:'';
+}
+let ticking=0;list.addEventListener('scroll',()=>{if(!ticking)ticking=requestAnimationFrame(()=>{ticking=0;stick()})},{passive:true});
+pinned.onclick=()=>openNote(pinned.dataset.for,pinned.dataset.for);
 let dragged=0;
 const tap=(b,f)=>b.onclick=()=>{if(Date.now()-dragged>350)f()};
 function draw(){
@@ -162,15 +183,16 @@ function draw(){
     if(!s)return b;
     const n=el('div','n');n.append(b,...kids(k,page).map(j=>entry(j,page)));return n;
   };
-  list.replaceChildren(edge('Nouveau sujet, tout en haut',()=>create(true)),...l.map(id=>{
+  list.replaceChildren(pin,edge('Nouveau sujet, tout en haut',()=>create(true)),...l.map(id=>{
     const i=items.get(id),s=el('section','s'),b=el('button','t',i.t.trim()||'Sans nom');
     b.type='button';b.setAttribute('aria-label',`${name(id)}, imbrication ${depth(id)+1}${i.c?', marqué en vert':''}`);
     if(!i.t.trim())b.classList.add('no');if(i.c)s.classList.add('done');
     s.dataset.id=id;s.style.setProperty('--d',depth(id));s.append(b,el('hr'),...kids(id,id).map(k=>entry(k,id)));
+    s.branch=l.some(k=>folder(k)===id);s.pin=s.branch?id:folder(id);
     tap(b,()=>openNote(id,id));if(l.length>1)sort(b,id);
     return s;
   }),edge('Nouveau sujet, tout en bas',()=>create(false)));
-  list.scrollTop=at;
+  list.scrollTop=at;stick();
 }
 const find=id=>[...list.querySelectorAll('[data-id]')].find(e=>e.dataset.id===id);
 const show=id=>find(id)?.scrollIntoView({block:'nearest'});
@@ -209,7 +231,7 @@ function close(back=true){
   document.activeElement?.blur?.();$('note').hidden=true;
   /* Ce qui vient d'être créé et reste vide disparaît, comme une note vide */
   for(const id of [...made].reverse()){const i=items.get(id);if(i&&!i.t.trim()&&!i.a.trim()&&!inside(id).length&&items.size>1&&![...items.values()].some(j=>j.u===id||j.p===id)){items.delete(id);touch(id)}}
-  draw();show(o||s);
+  draw();if([...made].some(k=>items.has(k)))show(o||s);
   if(back&&history.state?.note)try{history.back()}catch(e){}
 }
 $('back').onclick=()=>close();
