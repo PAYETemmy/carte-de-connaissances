@@ -50,6 +50,12 @@ textarea{-webkit-user-select:text;user-select:text}
 .atom textarea{position:relative;width:78%;border:0;padding:0;background:none;text-align:center;resize:none;overflow:hidden;font-size:16px;line-height:1.15;font-weight:500;outline:0;pointer-events:none;overflow-wrap:anywhere}
 .atom:not(.core) textarea{width:74%;text-align:left}
 .atom.core textarea{width:68%;font-size:20px}
+.mark{position:absolute;left:21%;top:21%;transform:translate(-50%,-50%);width:44px;height:44px;border:0;background:none;padding:0;color:#858583;display:grid;place-items:center}
+.mark svg{display:block;width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.mark:hover svg{stroke-width:3}
+.done .mark{color:#1f8f47}
+.done .orbit ellipse{stroke:#3cc06c!important;stroke-width:2.5}
+#levels li.done button:first-child{color:#4ccb7c!important}
 .aide{display:none;position:absolute;left:0;right:0;top:calc(50% + 15px);text-align:center;font-size:13px;line-height:1.2;color:#555552;pointer-events:none}
 textarea:placeholder-shown+.aide{display:block}
 .atom textarea::placeholder{color:inherit;opacity:.85}
@@ -217,6 +223,13 @@ function make(id){
     const b=document.createElement('button');b.className='plus';b.type='button';b.title='Ajouter une occurrence';b.setAttribute('aria-label',b.title);
     b.innerHTML='<svg width="22" height="22" viewBox="0 0 22 22"><path d="M11 3v16M3 11h16"/></svg>';b.onclick=()=>add(id);box.append(b);
   }
+  if(main){
+    /* Marquer la page en vert */
+    const m=document.createElement('button');m.type='button';m.className='mark';m.innerHTML='<svg viewBox="0 0 22 22"><path d="M4 11.5l5 5L18 6.5"/></svg>';
+    const show=()=>{const on=!!items.get(id)?.c;box.classList.toggle('done',on);m.setAttribute('aria-pressed',on);m.title=on?'Enlever le vert':'Marquer en vert';m.setAttribute('aria-label',m.title)};
+    m.onclick=()=>{const it=items.get(id);if(!it)return;it.c=it.c?0:1;show();touch(id);crumbs()};
+    show();box.append(m);
+  }
   if(!main){
     const b=document.createElement('button');b.className='del';b.type='button';b.title=core?'Supprimer le sujet et ses occurrences':"Supprimer l'occurrence";b.setAttribute('aria-label',b.title);
     b.innerHTML='<svg viewBox="0 0 14 14"><path d="M2 2l10 10M12 2L2 12"/></svg>';b.onclick=()=>remove(id);box.append(b);
@@ -381,7 +394,7 @@ function crumbs(){
   $('levels').replaceChildren(more('Nouveau niveau, tout en haut',above),...l.map(id=>{
     const b=btn(name(id),'',()=>go(id));b.textContent=name(id);if(id===cur)b.setAttribute('aria-current','page');
     b.setAttribute('aria-label',`${name(id)}, imbrication ${depth(id)+1}`);
-    const li=row(b);li.dataset.id=id;li.style.setProperty('--d',depth(id));
+    const li=row(b);li.dataset.id=id;if(items.get(id).c){li.className='done';b.setAttribute('aria-label',b.getAttribute('aria-label')+', marqué en vert')}li.style.setProperty('--d',depth(id));
     if(id===cur){const p=btn(`Nouveau niveau dans « ${name(id)} »`,'sub',()=>create(false,id));p.textContent='+';li.append(p)}
     if(l.length<2)return li;
     b.title=name(id)+' (glisser à droite pour déplacer, à gauche pour supprimer)';sort(b,id);
@@ -454,7 +467,7 @@ const ro=new ResizeObserver(()=>{if(view.clientWidth!==vw){const first=!vw;vw=vi
 /* Démarrage */
 /* v:2 = carte agrandie ; les anciennes positions sont converties à la lecture */
 const norm=(v,id)=>{const k=v.v===2?[1,1]:[1.12,1.45];return {t:String(v.t??''),a:String(v.a??''),x:Math.round((+v.x||0)*k[0]),y:Math.round((+v.y||0)*k[1]),o:+v.o||0,v:2,k:v.k==='s'?'s':'',m:String(v.m??(id==='sujet'?'':'sujet')),p:v.m===undefined&&id==='sujet'?'':String(v.p??'sujet'),
-  h:v.h===undefined?+!!(v.m&&(id==='sujet'||(v.k==='s'&&v.x===0&&v.y===440))):+!!v.h,r:Number.isFinite(v.r)?v.r:null,u:String(v.u??'')}};
+  h:v.h===undefined?+!!(v.m&&(id==='sujet'||(v.k==='s'&&v.x===0&&v.y===440))):+!!v.h,r:Number.isFinite(v.r)?v.r:null,u:String(v.u??''),c:v.c?1:0}};
 function merge(docs){
   for(const d of docs){
     const v=d.data();if(!v)continue;
