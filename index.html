@@ -487,7 +487,8 @@ async function connect(){
           await flush();if(dead||!seen0)return;
           const base=JSON.parse(localStorage.getItem(BASE)||'{}'),here=read(),sum={...seen0.far};let diff=false;
           for(const id of new Set([...Object.keys(here),...Object.keys(base)]))if(!same(here[id],base[id])&&!same(here[id],sum[id])){diff=true;if(here[id]===undefined)delete sum[id];else sum[id]=here[id]}
-          if(diff)call('PUT',{message:'Carte mise à jour depuis le site',content:b64(JSON.stringify(sum,null,1)),sha:seen0.sha},true).catch(()=>{});
+          /* Un envoi « keepalive » est limité à 64 Ko par le navigateur : au-delà, envoi ordinaire */
+          if(diff){const content=b64(JSON.stringify(sum,null,1));call('PUT',{message:'Carte mise à jour depuis le site',content,sha:seen0.sha},content.length<60000).catch(()=>{})}
         }
         addEventListener('visibilitychange',()=>{if(document.hidden)leave();else plan(0)});addEventListener('pageshow',()=>plan(0));addEventListener('online',()=>plan(0));plan(0);
       }
