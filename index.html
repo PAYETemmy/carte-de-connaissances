@@ -214,7 +214,7 @@ function field(id,key,cls,label,max){
 function page(){
   const {s,p,o}=note,main=s===p,h=el('span','aide','(motif : besoin, problème, malaise)');
   const list=o?[o]:kids(s,p).filter(k=>items.get(k).k!=='s');
-  $('page').replaceChildren(field(s,'t','big','Sujet',120),h,el('hr'),...(main||o?[]:[field(s,'a','rel','Association',100)]),...list.flatMap(k=>[field(k,'a','rel','Association',100),field(k,'t','occ','Occurrence',2000),el('div','lab','Exemple'),field(k,'e','ex','Écrire un exemple',4000)]));
+  $('page').replaceChildren(field(s,'t','big','Sujet',120),h,el('hr'),...(main||o?[]:[field(s,'a','rel','Association',100)]),...list.flatMap(k=>[field(k,'a','rel','Association',100),field(k,'t','occ','Occurrence',2000),el('div','lab','Exemple complet'),field(k,'e','ex','Écrire un exemple',4000)]));
   $('page').querySelectorAll('textarea').forEach(grow);
   const on=!!items.get(s).c;$('mark').hidden=!main;$('note').classList.toggle('done',on);$('mark').setAttribute('aria-pressed',on);
   $('mark').title=on?'Enlever le vert':'Marquer en vert';$('mark').setAttribute('aria-label',$('mark').title);
