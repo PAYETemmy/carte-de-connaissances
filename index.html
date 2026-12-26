@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Carte de connaissances</title>
-<meta name="claude:search" content="Carte de connaissances présentée comme une application de notes, sur fond noir. Une liste de sujets en gras, imbriqués par retrait ; sous chaque sujet, la relation en petit et l'occurrence en gris. Toucher une occurrence l'affiche en grand pour la lire et la modifier. On ajoute, déplace, supprime et marque les sujets en vert.">
+<meta name="claude:search" content="Carte de connaissances présentée comme une application de notes, sur fond noir. Une liste de sujets en gras, rangés en branches, dont celle en cours reste affichée en haut ; sous chaque sujet, la relation en petit et l'occurrence en gris. Toucher une occurrence l'affiche en grand pour la lire et la modifier. On ajoute, déplace, supprime et marque les sujets en vert.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700&display=swap">
 <style>
@@ -25,7 +25,7 @@ textarea{-webkit-user-select:text;user-select:text}
 <style>
 #list,#note{position:fixed;inset:0;overflow:hidden auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain}
 #list{padding:0 max(24px,calc(50% - 326px)) 40px}
-.s{margin-left:calc(var(--d,0)*16px);padding-bottom:37px}
+.s{padding-bottom:37px}
 .t{display:block;width:100%;font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere;touch-action:pan-y}
 .s hr{height:1px;border:0;margin:11px 0 0;background:var(--line)}
 .e{display:block;width:calc(100% - 8px);margin:12px 0 0 8px;color:var(--dim);touch-action:pan-y}
@@ -43,14 +43,14 @@ svg{display:block;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:
 .bin .t,.bin.e,.bin.e *{color:var(--red)}
 /* La branche où l'on se trouve reste affichée en haut */
 #pin{position:sticky;top:0;z-index:2;height:0}
-#pin button{position:absolute;top:0;left:-24px;right:-24px;padding:12px 24px 0 calc(24px + var(--d,0)*16px);background:var(--bg);font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere}
+#pin button{position:absolute;top:0;left:-24px;right:-24px;padding:12px 24px 0;background:var(--bg);font-weight:700;white-space:pre-wrap;overflow-wrap:anywhere}
 #pin button::after{content:"";display:block;height:1px;margin-top:11px;background:var(--line)}
 #pin .on{color:var(--green)}
 #list{scroll-padding-top:52px}
 #list.sorting #pin{display:none}
 /* Pendant un déplacement, il ne reste que les titres */
 #list.sorting{padding-top:100vh;padding-bottom:100vh}
-#list.sorting .s{padding:0;height:40px;border-bottom:1px solid var(--line)}
+#list.sorting .s{margin-left:calc(var(--d,0)*16px);padding:0;height:40px;border-bottom:1px solid var(--line)}
 #list.sorting .s>:not(.t),#list.sorting .edge{display:none}
 #list.sorting .t{line-height:39px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}
 #list.sorting .held .t{color:var(--ink)}
@@ -154,7 +154,7 @@ const blank=()=>({t:'',a:'',x:0,y:0,o:0,v:2,k:'s',m:'',p:'',h:0,r:null,u:'',c:0}
 const fresh=()=>'o'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const top=()=>[...items].find(([id,i])=>!i.m&&id!=='sujet')?.[0]||'sujet';
 
-/* Liste : sujet en gras, trait, puis relation et occurrence. Le retrait montre l'imbrication */
+/* Liste : sujet en gras, trait, puis relation et occurrence. La branche épinglée en haut montre l'imbrication ; le retrait ne sert que pendant un déplacement */
 const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!==undefined)e.textContent=text;return e};
 const svg='<svg width="22" height="22" viewBox="0 0 22 22"><path d="M11 3v16M3 11h16"/></svg>';
 const pin=el('div'),pinned=el('button');pin.id='pin';pinned.type='button';pinned.hidden=true;pin.append(pinned);
@@ -165,7 +165,7 @@ function stick(){
   const s=id&&find(id);pinned.hidden=!s||s.getBoundingClientRect().top-y0>12;if(pinned.hidden)return;
   const i=items.get(id);if(!i)return;
   if(pinned.dataset.for!==id||pinned.textContent!==s.firstChild.textContent){pinned.dataset.for=id;pinned.textContent=s.firstChild.textContent}
-  pinned.classList.toggle('on',!!i.c);pinned.style.setProperty('--d',depth(id));
+  pinned.classList.toggle('on',!!i.c);
   const h=pinned.offsetHeight,y=next?.branch?next.getBoundingClientRect().top-y0:h;
   pinned.style.transform=y<h?`translateY(${y-h}px)`:'';
 }
