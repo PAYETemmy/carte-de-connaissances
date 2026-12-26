@@ -50,10 +50,10 @@ textarea{-webkit-user-select:text;user-select:text}
 .atom textarea{position:relative;width:78%;border:0;padding:0;background:none;text-align:center;resize:none;overflow:hidden;font-size:16px;line-height:1.15;font-weight:500;outline:0;pointer-events:none;overflow-wrap:anywhere}
 .atom:not(.core) textarea{width:74%;text-align:left}
 .atom.core textarea{width:68%;font-size:20px}
-.mark{position:absolute;left:21%;top:21%;transform:translate(-50%,-50%);width:44px;height:44px;border:0;background:none;padding:0;color:#858583;display:grid;place-items:center}
-.mark svg{display:block;width:32px;height:32px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
-.mark:hover svg{stroke-width:3}
-.done .mark{color:#1f8f47}
+.mark{position:absolute;left:15%;top:15%;transform:translate(-50%,-50%);width:44px;height:44px;border:0;background:none;padding:0;color:#858583;display:grid;place-items:center}
+.mark svg{display:block;width:36px;height:36px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.mark:hover svg{stroke-width:2.6}
+.done .mark{color:#2fae5c}
 .done .orbit ellipse{stroke:#3cc06c!important;stroke-width:2.5}
 #levels li.done button:first-child{color:#4ccb7c!important}
 .aide{display:none;position:absolute;left:0;right:0;top:calc(50% + 15px);text-align:center;font-size:13px;line-height:1.2;color:#555552;pointer-events:none}
@@ -225,7 +225,7 @@ function make(id){
   }
   if(main){
     /* Marquer la page en vert */
-    const m=document.createElement('button');m.type='button';m.className='mark';m.innerHTML='<svg viewBox="0 0 22 22"><path d="M4 11.5l5 5L18 6.5"/></svg>';
+    const m=document.createElement('button');m.type='button';m.className='mark';m.innerHTML='<svg viewBox="0 0 22 22"><path d="M3 11.5l5.5 5.5L19 5.5"/></svg>';
     const show=()=>{const on=!!items.get(id)?.c;box.classList.toggle('done',on);m.setAttribute('aria-pressed',on);m.title=on?'Enlever le vert':'Marquer en vert';m.setAttribute('aria-label',m.title)};
     m.onclick=()=>{const it=items.get(id);if(!it)return;it.c=it.c?0:1;show();touch(id);crumbs()};
     show();box.append(m);
