@@ -112,6 +112,18 @@ textarea:placeholder-shown+.aide{display:block}
   <button id="center" type="button" title="Centrer tous les éléments" aria-label="Centrer tous les éléments"><svg width="20" height="20" viewBox="0 0 20 20" fill="none"><circle cx="10" cy="10" r="5"/><path d="M10 1.5v3M10 15.5v3M1.5 10h3M15.5 10h3"/></svg></button>
 </div>
 <div id="ask" role="alertdialog" aria-labelledby="q" hidden><span id="q"></span><div id="opts"></div></div>
+<style>
+#link{position:fixed;z-index:6;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100% - 32px));background:#232324;border-radius:24px;padding:20px 18px 12px;display:grid;gap:12px}
+#link label{display:grid;gap:4px;font-size:14px;color:var(--dim)}
+#link input{font:inherit;font-size:16px;height:44px;border:0;border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink);-webkit-user-select:text;user-select:text}
+#link div{display:flex;justify-content:center;gap:14px}
+#link button{min-height:44px;border:0;background:none;color:var(--dim);padding:0 12px}#link button[type=submit]{color:var(--ink)}
+</style>
+<form id="link" hidden autocomplete="off">
+  <label>Dépôt privé<input id="repo" name="repo" required pattern="[^/ ]+/[^/ ]+" autocapitalize="off" spellcheck="false"></label>
+  <label>Clé GitHub<input id="key" name="key" type="password" required autocomplete="off"></label>
+  <div><button type="submit">Relier</button><button id="nolink" type="button">Annuler</button></div>
+</form>
 <div id="toast" role="status" hidden><span id="msg"></span><button id="undo" type="button">Annuler</button></div>
 <script>
 {
@@ -449,7 +461,8 @@ async function connect(){
   const off=()=>{clearTimeout(slow);ready=true;say("Non enregistré : ta carte sera perdue si tu fermes la page")};
   /* Hors de Claude : la carte est gardée dans ce navigateur */
   if(!window.claude){
-    const KEY='carte-de-connaissances',read=()=>JSON.parse(localStorage.getItem(KEY)||'{}'),edit=f=>{const d=read();f(d);localStorage.setItem(KEY,JSON.stringify(d))};
+    const KEY='carte-de-connaissances',read=()=>JSON.parse(localStorage.getItem(KEY)||'{}'),edit=f=>{const d=read();f(d);localStorage.setItem(KEY,JSON.stringify(d));poke()};
+    let poke=()=>{};
     try{
       edit(()=>{});const d=read();clearTimeout(slow);
       merge(Object.entries(d).map(([id,v])=>({id,data:()=>v})));
@@ -466,6 +479,61 @@ async function connect(){
         const good=d&&typeof d==='object'&&!Array.isArray(d)&&Object.values(d).length&&Object.values(d).every(v=>v&&typeof v==='object');
         if(!good)say('Lien incomplet : rien n\'a été changé.');
         else question('Remplacer la carte de cet appareil ?',[['Remplacer','yes',()=>{localStorage.setItem(KEY+'-avant',localStorage.getItem(KEY));localStorage.setItem(KEY,JSON.stringify(d));sessionStorage.setItem('recu','1');location.reload()}]]);
+      }
+      /* Synchronisation avec carte.json dans un dépôt GitHub privé. La clé reste dans ce navigateur */
+      const LINK='carte-synchro',BASE='carte-synchro-base';
+      if(q.has('delier')){clean();localStorage.removeItem(LINK);localStorage.removeItem(BASE);say('Synchronisation enlevée de cet appareil.')}
+      if(q.has('relier')){
+        const repo=q.get('relier');clean();const f=$('link');f.hidden=false;f.elements.repo.value=repo;
+        f.onsubmit=e=>{e.preventDefault();localStorage.setItem(LINK,JSON.stringify({repo:f.elements.repo.value.trim(),key:f.elements.key.value.trim()}));localStorage.removeItem(BASE);f.reset();location.reload()};
+        $('nolink').onclick=()=>{f.reset();f.hidden=true};
+      }
+      const link=JSON.parse(localStorage.getItem(LINK)||'null');
+      if(link){
+        const flat=v=>v===undefined?'':JSON.stringify(v,v&&Object.keys(v).sort()),same=(a,b)=>flat(a)===flat(b);
+        const api='https://api.github.com/repos/'+link.repo.split('/').map(encodeURIComponent).join('/')+'/contents/carte.json';
+        const call=(m,b)=>fetch(api,{method:m,cache:'no-store',headers:{Authorization:'Bearer '+link.key,Accept:'application/vnd.github+json'},body:b&&JSON.stringify(b)});
+        const text=b=>new TextDecoder().decode(Uint8Array.from(atob(b.replace(/\s/g,'')),c=>c.charCodeAt(0))),b64=t=>{let o='';for(const c of new TextEncoder().encode(t))o+=String.fromCharCode(c);return btoa(o)};
+        const stop=t=>Object.assign(new Error(t),{stop:t});
+        let busy=false,again=0,fails=0,dead=false;
+        const plan=ms=>{clearTimeout(again);again=setTimeout(sync,ms)};
+        async function sync(){
+          if(busy||dead)return;busy=true;let wait=20000;
+          try{
+            await flush();
+            const g=await call('GET');let far={},sha;
+            if(g.ok){const j=await g.json();sha=j.sha;try{far=JSON.parse(text(j.content)||'{}')}catch(e){throw stop('carte.json est illisible')}}
+            else if(g.status===401)throw stop('la clé GitHub est refusée ou expirée');
+            else if(g.status!==404)throw new Error(g.status);
+            /* Fusion : ce qui a changé ici gagne, sinon on prend ce qui vient du dépôt */
+            const base=JSON.parse(localStorage.getItem(BASE)||'{}'),here=read(),sum={};
+            for(const id of new Set([...Object.keys(here),...Object.keys(far),...Object.keys(base)])){const v=same(here[id],base[id])?far[id]:here[id];if(v!==undefined)sum[id]=v}
+            const ids=[...new Set([...Object.keys(sum),...Object.keys(far),...Object.keys(here),...Object.keys(base)])];
+            if(ids.some(id=>!same(sum[id],far[id]))){
+              const w=await call('PUT',{message:'Carte mise à jour depuis le site',content:b64(JSON.stringify(sum,null,1)),sha});
+              if(w.status===409||w.status===422){wait=1500;throw new Error('conflit')}
+              if([401,403,404].includes(w.status))throw stop('le dépôt est introuvable ou la clé n\'a pas le droit d\'y écrire');
+              if(!w.ok)throw new Error(w.status);
+            }
+            /* Pendant l'écriture, les nouveautés du dépôt attendent la fin */
+            const typing=document.activeElement?.matches?.('textarea')||asked,now=read();let seenNew=false;
+            for(const id of ids){
+              if(same(here[id],sum[id])){if(sum[id]===undefined)delete base[id];else base[id]=sum[id];continue}
+              if(typing||dirty.has(id)||!same(now[id],here[id])){wait=3000;continue}
+              seenNew=true;
+              if(sum[id]===undefined){delete now[id];delete base[id];items.delete(id)}else{now[id]=base[id]=sum[id];items.set(id,norm(sum[id],id))}
+            }
+            localStorage.setItem(BASE,JSON.stringify(base));
+            if(seenNew){localStorage.setItem(KEY,JSON.stringify(now));if(!items.has('sujet')&&!items.size)items.set('sujet',blank());render()}
+            if(fails)say('');fails=0;
+          }catch(e){
+            if(e.stop){dead=true;say('Synchronisation arrêtée : '+e.stop+'.')}
+            else if(++fails===4)say('Synchronisation en attente. Ta carte reste gardée ici.');
+          }
+          busy=false;if(!dead)plan(document.hidden?60000:wait);
+        }
+        poke=()=>{if(!busy)plan(3000)};
+        addEventListener('visibilitychange',()=>plan(0));addEventListener('online',()=>plan(0));plan(0);
       }
       if(sessionStorage.getItem('recu')){sessionStorage.removeItem('recu');undo=()=>{localStorage.setItem(KEY,localStorage.getItem(KEY+'-avant'));location.reload()};toast('Carte remplacée',20000)}
     }catch(e){off()}
