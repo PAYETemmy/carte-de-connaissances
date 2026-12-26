@@ -455,6 +455,19 @@ async function connect(){
       merge(Object.entries(d).map(([id,v])=>({id,data:()=>v})));
       col={doc:id=>({set:async v=>edit(d=>{d[id]=v}),delete:async()=>edit(d=>{delete d[id]})})};
       ready=true;say('');flush();
+      const q=new URLSearchParams(location.search),h=location.hash,clean=()=>history.replaceState(null,'',location.pathname);
+      /* ?envoyer : copier toute la carte, pour la coller dans Claude */
+      if(q.has('envoyer')){clean();question('Copier toute la carte pour Claude ?',[['Copier','yes',async()=>{
+        const t=localStorage.getItem(KEY);try{await navigator.clipboard.writeText(t);say('Carte copiée. Colle-la dans Claude.')}catch(e){prompt('Copie ce texte',t)}
+      }]])}
+      /* #carte=… : recevoir une carte modifiée ; l'ancienne est gardée pour Annuler */
+      else if(h.startsWith('#carte=')){clean();let d=null;
+        try{d=JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(h.slice(7).replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0))))}catch(e){}
+        const good=d&&typeof d==='object'&&!Array.isArray(d)&&Object.values(d).length&&Object.values(d).every(v=>v&&typeof v==='object');
+        if(!good)say('Lien incomplet : rien n\'a été changé.');
+        else question('Remplacer la carte de cet appareil ?',[['Remplacer','yes',()=>{localStorage.setItem(KEY+'-avant',localStorage.getItem(KEY));localStorage.setItem(KEY,JSON.stringify(d));sessionStorage.setItem('recu','1');location.reload()}]]);
+      }
+      if(sessionStorage.getItem('recu')){sessionStorage.removeItem('recu');undo=()=>{localStorage.setItem(KEY,localStorage.getItem(KEY+'-avant'));location.reload()};toast('Carte remplacée',20000)}
     }catch(e){off()}
     return;
   }
