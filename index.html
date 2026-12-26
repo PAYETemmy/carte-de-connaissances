@@ -71,7 +71,9 @@ textarea:placeholder-shown+.aide{display:block}
 #note hr{height:1px;border:0;margin:14px 0 0;background:var(--line)}
 #note .rel{margin-top:18px;padding-left:8px;font-size:16px;line-height:21px;color:var(--dim)}
 #note .occ{margin-top:6px;padding-left:8px;font-size:20px;line-height:28px}
-#note .occ+.rel{margin-top:32px}
+#note .lab{margin:28px 0 0 8px;font-size:16px;line-height:21px;color:var(--dim)}
+#note .ex{margin-top:6px;padding-left:8px;font-size:16px;line-height:23px}
+#note .ex+.rel{margin-top:44px}
 </style>
 <section id="note" tabindex="-1" aria-label="Note" hidden>
   <div id="bar">
@@ -113,7 +115,7 @@ const $=i=>document.getElementById(i),list=$('list');
 const items=new Map(),dirty=new Set();
 let col=null,saving=false,timer=0,undo=null,toastT=0,ready=false,note=null;
 /* Chaque élément : t texte, a relation, k 's' = sujet, m page où il est posé, p élément auquel il est relié,
-   u sujet qui le contient ('' = racine), r rang, c vert, h sujet d'une autre page (anciennes cartes), o date de création */
+   u sujet qui le contient ('' = racine), r rang, c vert, h sujet d'une autre page (anciennes cartes), o date de création, e exemple concret d'une occurrence */
 const inside=id=>[...items.keys()].filter(k=>items.get(k).m===id);
 const isLevel=id=>{const i=items.get(id);return !i.m||!!i.h||inside(id).length>0||[...items.values()].some(j=>j.u===id)};
 /* Occurrences et sujets reliés posés dans une page, par ordre de création */
@@ -150,7 +152,7 @@ async function flush(){
   else if(dirty.size)flush();else say('');
 }
 
-const blank=()=>({t:'',a:'',x:0,y:0,o:0,v:2,k:'s',m:'',p:'',h:0,r:null,u:'',c:0});
+const blank=()=>({t:'',a:'',x:0,y:0,o:0,v:2,k:'s',m:'',p:'',h:0,r:null,u:'',c:0,e:''});
 const fresh=()=>'o'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 const top=()=>[...items].find(([id,i])=>!i.m&&id!=='sujet')?.[0]||'sujet';
 
@@ -212,7 +214,7 @@ function field(id,key,cls,label,max){
 function page(){
   const {s,p,o}=note,main=s===p,h=el('span','aide','(motif : besoin, problème, malaise)');
   const list=o?[o]:kids(s,p).filter(k=>items.get(k).k!=='s');
-  $('page').replaceChildren(field(s,'t','big','Sujet',120),h,el('hr'),...(main||o?[]:[field(s,'a','rel','Association',100)]),...list.flatMap(k=>[field(k,'a','rel','Association',100),field(k,'t','occ','Occurrence',2000)]));
+  $('page').replaceChildren(field(s,'t','big','Sujet',120),h,el('hr'),...(main||o?[]:[field(s,'a','rel','Association',100)]),...list.flatMap(k=>[field(k,'a','rel','Association',100),field(k,'t','occ','Occurrence',2000),el('div','lab','Exemple'),field(k,'e','ex','Écrire un exemple',4000)]));
   $('page').querySelectorAll('textarea').forEach(grow);
   const on=!!items.get(s).c;$('mark').hidden=!main;$('note').classList.toggle('done',on);$('mark').setAttribute('aria-pressed',on);
   $('mark').title=on?'Enlever le vert':'Marquer en vert';$('mark').setAttribute('aria-label',$('mark').title);
@@ -230,7 +232,7 @@ function close(back=true){
   if(!note)return;const {s,o,made}=note;note=null;
   document.activeElement?.blur?.();$('note').hidden=true;
   /* Ce qui vient d'être créé et reste vide disparaît, comme une note vide */
-  for(const id of [...made].reverse()){const i=items.get(id);if(i&&!i.t.trim()&&!i.a.trim()&&!inside(id).length&&items.size>1&&![...items.values()].some(j=>j.u===id||j.p===id)){items.delete(id);touch(id)}}
+  for(const id of [...made].reverse()){const i=items.get(id);if(i&&!i.t.trim()&&!i.a.trim()&&!i.e.trim()&&!inside(id).length&&items.size>1&&![...items.values()].some(j=>j.u===id||j.p===id)){items.delete(id);touch(id)}}
   draw();if([...made].some(k=>items.has(k)))show(o||s);
   if(back&&history.state?.note)try{history.back()}catch(e){}
 }
@@ -362,7 +364,7 @@ function sort(b,id){
 /* Démarrage */
 /* v:2 = carte agrandie ; les anciennes positions sont converties à la lecture */
 const norm=(v,id)=>{const k=v.v===2?[1,1]:[1.12,1.45];return {t:String(v.t??''),a:String(v.a??''),x:Math.round((+v.x||0)*k[0]),y:Math.round((+v.y||0)*k[1]),o:+v.o||0,v:2,k:v.k==='s'?'s':'',m:String(v.m??(id==='sujet'?'':'sujet')),p:v.m===undefined&&id==='sujet'?'':String(v.p??'sujet'),
-  h:v.h===undefined?+!!(v.m&&(id==='sujet'||(v.k==='s'&&v.x===0&&v.y===440))):+!!v.h,r:Number.isFinite(v.r)?v.r:null,u:String(v.u??''),c:v.c?1:0}};
+  h:v.h===undefined?+!!(v.m&&(id==='sujet'||(v.k==='s'&&v.x===0&&v.y===440))):+!!v.h,r:Number.isFinite(v.r)?v.r:null,u:String(v.u??''),c:v.c?1:0,e:String(v.e??'')}};
 function merge(docs){
   for(const d of docs){
     const v=d.data();if(!v)continue;
